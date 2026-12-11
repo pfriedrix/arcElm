@@ -80,6 +80,8 @@ public final class Store<R: Reducer> {
 
 `state` is read-only for callers; change it by sending an action.
 
+A `State` that is `Equatable` is written only when an action changed it, so views reading it don't update after an action that changed nothing. A `State` that isn't `Equatable` is written, and its views update, after every action.
+
 `send(_:)` takes the reducer's `Action` and nothing else. What a reducer's effects send back is delivered by the store itself — see [Events](#events).
 
 ## Reducer

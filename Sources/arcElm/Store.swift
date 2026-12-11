@@ -22,7 +22,10 @@ final public class Store<R: Reducer> {
     /// The current state of the store.
     ///
     /// Read-only outside the store: the only way to change it is `send(_:)`,
-    /// which runs the reducer, fires the save hook, and reports the action to the trace.
+    /// which runs the reducer and reports the action to the trace.
+    ///
+    /// A state that is `Equatable` is written only when it changed, so an action that
+    /// changes nothing doesn't make the views reading it update.
     public private(set) var state: State
 
     let reducer: R
@@ -102,7 +105,9 @@ final public class Store<R: Reducer> {
 
     private func dispatch(_ state: State, _ message: R.Message) {
         let result = resolve(state, message)
-        self.state = result.state
+        if !isSame(state, result.state) {
+            self.state = result.state
+        }
         record(.received(message, state: result.state))
         handle(result.effect)
     }
@@ -269,5 +274,20 @@ extension Store where R.Requests == Standalone {
     /// is created with `init(initial:reducer:requests:)`, with a handler for each operation.
     public convenience init(initial: State, reducer: R, trace: Trace<R> = .os) {
         self.init(initial: initial, reducer: reducer, requests: Standalone(), trace: trace)
+    }
+}
+
+/// Whether `new` equals `old`, for a state that is `Equatable`; `false` for one that isn't.
+///
+/// `@Observable` skips an equal value only where it sees `Equatable` at compile time, and
+/// in `Store<R>` it sees a bare `R.State`. So the store checks at run time.
+private func isSame<State>(_ old: State, _ new: State) -> Bool {
+    guard let old = old as? any Equatable else { return false }
+    return old.isEqual(to: new)
+}
+
+private extension Equatable {
+    func isEqual(to other: Any) -> Bool {
+        (other as? Self) == self
     }
 }
