@@ -1,7 +1,6 @@
 /// Who reads what a store did.
 ///
-/// The code that creates a store gives its trace, as it gives its persistence and its
-/// requests. Without one, the store writes to the system log, ``os``:
+/// The code that creates a store gives its trace, as it gives its requests. Without one, the store writes to the system log, ``os``:
 ///
 /// ```swift
 /// let clock = Store(initial: .init(), reducer: ClockReducer(), trace: .ignore)
@@ -82,12 +81,6 @@ public struct Trace<R: Reducer>: Sendable {
         /// Requests are nested deeper than `limit`, most likely in a cycle between stores:
         /// a handler sends to a store whose reducer performs a request back.
         case requestsTooDeep(limit: Int)
-
-        /// The store's ``Persistence`` failed to load; the store started from its default.
-        case loadFailed(any Error)
-
-        /// The store's ``Persistence`` failed to save.
-        case saveFailed(any Error)
     }
 }
 

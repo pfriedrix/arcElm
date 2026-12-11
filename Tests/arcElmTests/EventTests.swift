@@ -235,19 +235,6 @@ struct EventTests {
         #expect(store.inFlight.isEmpty)
     }
 
-    @Test func `State is saved after an event as well as after an action`() {
-        let store = Store(initial: EventItemsReducer.State(), reducer: EventItemsReducer())
-        let saved = OSAllocatedUnfairLock(initialState: [[String]]())
-        store.willSave = { state in
-            saved.withLock { $0.append(state.steps) }
-        }
-
-        store.send(.oneStepTapped)
-
-        // Once for the action, which changed nothing, and once for the event it sent.
-        #expect(saved.withLock { $0 } == [[], ["one"]])
-    }
-
     // MARK: - Effects that send the reducer's own actions
 
     @Test func `Effect can send one of the reducer's own actions`() async throws {
