@@ -242,13 +242,16 @@ final public class Store<R: Reducer>: Observable {
         // An error is reported through the trace, not the store, so the task doesn't keep
         // the store alive. A cancelled effect's error isn't a failure: it was stopped.
         let (trace, storeID) = (self.trace, self.id)
-        let task = Task.detached(priority: priority) { [weak self] in
+        // Made here, on MainActor, so the detached task holds no reference to the store:
+        // only a MainActor closure that looks it up weakly.
+        let done: @MainActor @Sendable () -> Void = { [weak self] in self?.finish(key: key) }
+        let task = Task.detached(priority: priority) {
             do {
                 try await operation(send)
             } catch where !Task.isCancelled && !(error is CancellationError) {
                 await MainActor.run { trace.record(.problem(.effectFailed(error)), storeID) }
             } catch {}
-            await MainActor.run { self?.finish(key: key) }
+            await MainActor.run { done() }
         }
 
         inFlight[key] = InFlight(id: id, cancel: { task.cancel() })
