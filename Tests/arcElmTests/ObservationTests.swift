@@ -4,7 +4,8 @@ import Testing
 
 private struct EquatableReducer: Reducer {
     struct State: Equatable, Sendable { var count = 0 }
-    enum Action: Sendable { case increment, nothing }
+    enum Action: Sendable { case increment, nothing, reload }
+    enum Event: Sendable { case reloaded(Int) }
 
     func reduce(into state: inout State, _ message: Message) -> Effect {
         switch message {
@@ -12,6 +13,12 @@ private struct EquatableReducer: Reducer {
             state.count += 1
             return .none
         case .action(.nothing):
+            return .none
+        case .action(.reload):
+            let count = state.count
+            return .send(.reloaded(count))
+        case let .event(.reloaded(count)):
+            state.count = count
             return .none
         }
     }
@@ -54,6 +61,15 @@ struct ObservationTests {
         let observed = Observed(store)
 
         store.send(.nothing)
+
+        #expect(observed.changes == 0)
+    }
+
+    @Test func `An event from an effect that leaves an equatable state unchanged doesn't notify observers`() {
+        let store = Store(initial: EquatableReducer.State(), reducer: EquatableReducer(), trace: .ignore)
+        let observed = Observed(store)
+
+        store.send(.reload)
 
         #expect(observed.changes == 0)
     }

@@ -105,7 +105,7 @@ final public class Store<R: Reducer> {
 
     private func dispatch(_ state: State, _ message: R.Message) {
         let result = resolve(state, message)
-        if !isSame(state, result.state) {
+        if R.hasChanged(from: state, to: result.state) {
             self.state = result.state
         }
         record(.received(message, state: result.state))
@@ -277,17 +277,3 @@ extension Store where R.Requests == Standalone {
     }
 }
 
-/// Whether `new` equals `old`, for a state that is `Equatable`; `false` for one that isn't.
-///
-/// `@Observable` skips an equal value only where it sees `Equatable` at compile time, and
-/// in `Store<R>` it sees a bare `R.State`. So the store checks at run time.
-private func isSame<State>(_ old: State, _ new: State) -> Bool {
-    guard let old = old as? any Equatable else { return false }
-    return old.isEqual(to: new)
-}
-
-private extension Equatable {
-    func isEqual(to other: Any) -> Bool {
-        (other as? Self) == self
-    }
-}
