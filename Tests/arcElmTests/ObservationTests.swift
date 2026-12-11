@@ -24,6 +24,24 @@ private struct EquatableReducer: Reducer {
     }
 }
 
+/// A state whose `==` ignores `note`, as a hand-written `==` may.
+private struct NoteReducer: Reducer {
+    struct State: Equatable, Sendable {
+        var count = 0
+        var note = ""
+        static func == (lhs: State, rhs: State) -> Bool { lhs.count == rhs.count }
+    }
+    enum Action: Sendable { case noted(String) }
+
+    func reduce(into state: inout State, _ message: Message) -> Effect {
+        switch message {
+        case let .action(.noted(note)):
+            state.note = note
+            return .none
+        }
+    }
+}
+
 private struct PlainReducer: Reducer {
     struct State: Sendable { var count = 0 }
     enum Action: Sendable { case nothing }
@@ -82,6 +100,16 @@ struct ObservationTests {
 
         #expect(observed.changes == 1)
         #expect(store.state.count == 1)
+    }
+
+    @Test func `A change its == ignores is kept without notifying observers`() {
+        let store = Store(initial: NoteReducer.State(), reducer: NoteReducer(), trace: .ignore)
+        let observed = Observed(store)
+
+        store.send(.noted("synced"))
+
+        #expect(store.state.note == "synced")
+        #expect(observed.changes == 0)
     }
 
     @Test func `A state that isn't equatable notifies observers after every action`() {

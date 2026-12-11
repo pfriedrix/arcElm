@@ -12,8 +12,7 @@ import os
 /// MainActor. Only the user's `async` effect body runs off-actor; what it sends hops
 /// back via `Send` for delivery.
 @MainActor
-@Observable
-final public class Store<R: Reducer> {
+final public class Store<R: Reducer>: Observable {
 
     public typealias State = R.State
 
@@ -24,9 +23,20 @@ final public class Store<R: Reducer> {
     /// Read-only outside the store: the only way to change it is `send(_:)`,
     /// which runs the reducer and reports the action to the trace.
     ///
-    /// A state that is `Equatable` is written only when it changed, so an action that
-    /// changes nothing doesn't make the views reading it update.
-    public private(set) var state: State
+    /// The views reading it update only when ``Reducer/hasChanged(from:to:)`` says the
+    /// state changed: for an `Equatable` state, when the new one isn't `==` the old.
+    public var state: State {
+        observation.access(self, keyPath: \.state)
+        return current
+    }
+
+    /// What ``state`` returns. Written after every message; the views are told only
+    /// when it changed.
+    private var current: State
+
+    /// Tells the views reading ``state`` that it changed. Kept by hand rather than with
+    /// `@Observable`, so the store decides when they are told.
+    private let observation = ObservationRegistrar()
 
     let reducer: R
 
@@ -48,18 +58,16 @@ final public class Store<R: Reducer> {
 
     /// What this store has in flight. Keyed by a fresh `UUID`, so an entry can remove
     /// itself when its task returns or its answer comes.
-    @ObservationIgnored
     private(set) var inFlight: [UUID: InFlight] = [:]
 
     /// Run once when the store is released, so the replies bound to it end as
     /// `.unanswered`.
-    @ObservationIgnored
     private var goneHandlers: [UUID: @MainActor () -> Void] = [:]
 
     /// Initializes the store with an initial state, a reducer, a handler for each
     /// operation in the reducer's ``Reducer/Requests``, and who reads what the store does.
     public init(initial: State, reducer: R, requests: R.Requests, trace: Trace<R> = .os) {
-        self.state = initial
+        self.current = initial
         self.reducer = reducer
         self.requests = requests
         self.trace = trace
@@ -100,13 +108,15 @@ final public class Store<R: Reducer> {
     /// effect did, so only the store may deliver it. Code outside the store sends
     /// actions through `send(_:)`.
     func deliver(_ message: R.Message) {
-        dispatch(state, message)
+        dispatch(current, message)
     }
 
     private func dispatch(_ state: State, _ message: R.Message) {
         let result = resolve(state, message)
         if R.hasChanged(from: state, to: result.state) {
-            self.state = result.state
+            observation.withMutation(of: self, keyPath: \.state) { current = result.state }
+        } else {
+            current = result.state
         }
         record(.received(message, state: result.state))
         handle(result.effect)
@@ -276,4 +286,3 @@ extension Store where R.Requests == Standalone {
         self.init(initial: initial, reducer: reducer, requests: Standalone(), trace: trace)
     }
 }
-
