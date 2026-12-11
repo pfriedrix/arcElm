@@ -82,6 +82,27 @@ public protocol Reducer<State, Action>: Sendable {
     /// Reduces the current state by applying an action from outside or an event from an effect.
     @MainActor
     func reduce(into state: inout State, _ message: Message) -> Effect
+
+    /// Whether a message changed the state. The store writes its state, and the views
+    /// reading it update, only when this is `true`.
+    ///
+    /// A reducer doesn't implement it: for a `State` that is `Equatable` it compares the
+    /// two, for any other `State` it is always `true`.
+    static func hasChanged(from old: State, to new: State) -> Bool
+}
+
+extension Reducer {
+
+    public static func hasChanged(from old: State, to new: State) -> Bool {
+        true
+    }
+}
+
+extension Reducer where State: Equatable {
+
+    public static func hasChanged(from old: State, to new: State) -> Bool {
+        old != new
+    }
 }
 
 extension Reducer {
