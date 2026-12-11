@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 import SwiftUI
 @testable import arcElm
 
@@ -14,3 +15,4 @@ struct StorePropProbeView: View {
         return Text("\(count)")
     }
 }
+#endif

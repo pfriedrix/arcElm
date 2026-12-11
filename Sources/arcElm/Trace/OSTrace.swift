@@ -1,3 +1,4 @@
+#if canImport(os)
 import os
 
 /// `os.Logger` under a name that `Trace.os` doesn't hide: inside an extension of
@@ -60,7 +61,7 @@ struct OSTrace<R: Reducer>: Sendable {
             }
             // Split here, not in the line: a case without a payload would show an empty
             // private value as `refresh<private>`.
-            let (name, data) = Self.split(String(describing: payload))
+            let (name, data) = TraceText.split(String(describing: payload))
             if data.isEmpty {
                 line(.info, store, kind + name)
             } else {
@@ -70,17 +71,17 @@ struct OSTrace<R: Reducer>: Sendable {
 
         case let .performed(operation, input), let .asked(operation, input):
             if let input {
-                line(.info, store, "→ \(Self.name(of: operation))", data: "(\(input))")
+                line(.info, store, "→ \(TraceText.name(of: operation))", data: "(\(input))")
             } else {
-                line(.info, store, "→ \(Self.name(of: operation))")
+                line(.info, store, "→ \(TraceText.name(of: operation))")
             }
 
         case let .answered(operation, answer):
             switch answer {
             case let .answered(value):
-                line(.info, store, "← \(Self.name(of: operation)): answered", data: "(\(value))")
+                line(.info, store, "← \(TraceText.name(of: operation)): answered", data: "(\(value))")
             case .unanswered:
-                line(.info, store, "← \(Self.name(of: operation)): unanswered")
+                line(.info, store, "← \(TraceText.name(of: operation)): unanswered")
             }
 
         case let .cancelled(id, found):
@@ -99,9 +100,9 @@ struct OSTrace<R: Reducer>: Sendable {
         case let .effectFailed(error):
             line(.error, store, "a .run effect threw and has no catch: ", data: "\(error)")
         case let .handlerStoreGone(operation):
-            line(.error, store, "→ \(Self.name(of: operation)): not handled, a store its handler uses is gone")
+            line(.error, store, "→ \(TraceText.name(of: operation)): not handled, a store its handler uses is gone")
         case let .replyAfterEnd(operation):
-            line(.error, store, "← \(Self.name(of: operation)): the reply was used after the request had ended")
+            line(.error, store, "← \(TraceText.name(of: operation)): the reply was used after the request had ended")
         case let .requestsTooDeep(limit):
             line(.fault, store, "requests are nested more than \(limit) deep, likely a cycle between stores")
         }
@@ -128,19 +129,5 @@ struct OSTrace<R: Reducer>: Sendable {
             logger.log(level: level, "#\(store) \(text, privacy: .public)\(data(), privacy: .public)")
         }
     }
-
-    /// Splits the description of an action or event into its case name and its payload:
-    /// `load(id: 42)` into `load` and `(id: 42)`, `refresh` into `refresh` and nothing.
-    static func split(_ description: String) -> (name: String, data: String) {
-        guard let open = description.firstIndex(of: "(") else { return (description, "") }
-        return (String(description[..<open]), String(description[open...]))
-    }
-
-    /// The name of an operation without its root type: `\Requests.navigation.pop`
-    /// becomes `navigation.pop`.
-    static func name(of operation: AnyKeyPath) -> String {
-        let full = String(describing: operation)
-        guard let dot = full.firstIndex(of: ".") else { return full }
-        return String(full[full.index(after: dot)...])
-    }
 }
+#endif

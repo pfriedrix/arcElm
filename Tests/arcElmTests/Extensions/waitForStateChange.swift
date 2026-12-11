@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import os
 
 struct WaitForStateChangeTimeout: Error {}
 
@@ -20,8 +19,8 @@ func waitForStateChange(
 ) async throws {
     if condition() { return }
 
-    let resumed = OSAllocatedUnfairLock<Bool>(initialState: false)
-    let tasks = OSAllocatedUnfairLock<(waiter: Task<Void, Never>?, timeout: Task<Void, Never>?)>(
+    let resumed = Locked<Bool>(initialState: false)
+    let tasks = Locked<(waiter: Task<Void, Never>?, timeout: Task<Void, Never>?)>(
         initialState: (nil, nil)
     )
 
@@ -46,7 +45,7 @@ func waitForStateChange(
                     return
                 }
                 await withCheckedContinuation { (inner: CheckedContinuation<Void, Never>) in
-                    let innerResumed = OSAllocatedUnfairLock<Bool>(initialState: false)
+                    let innerResumed = Locked<Bool>(initialState: false)
                     @Sendable func resumeInnerOnce() {
                         let already = innerResumed.withLock { flag -> Bool in
                             let prev = flag

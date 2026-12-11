@@ -1,4 +1,3 @@
-import os
 import Testing
 @testable import arcElm
 
@@ -36,11 +35,11 @@ private final class TraceRecorder<R: Reducer> {
         case let .received(.event(event), _):
             "event \(event)"
         case let .performed(operation, input):
-            "perform \(OSTrace<R>.name(of: operation))" + (input.map { "(\($0))" } ?? "")
+            "perform \(TraceText.name(of: operation))" + (input.map { "(\($0))" } ?? "")
         case let .asked(operation, input):
-            "ask \(OSTrace<R>.name(of: operation))" + (input.map { "(\($0))" } ?? "")
+            "ask \(TraceText.name(of: operation))" + (input.map { "(\($0))" } ?? "")
         case let .answered(operation, answer):
-            "answer \(OSTrace<R>.name(of: operation)): \(answer)"
+            "answer \(TraceText.name(of: operation)): \(answer)"
         case let .cancelled(id, found):
             "cancel \(id) " + (found ? "found" : "missed")
         case .released:
@@ -48,8 +47,8 @@ private final class TraceRecorder<R: Reducer> {
         case let .problem(problem):
             switch problem {
             case .effectFailed: "problem effectFailed"
-            case let .handlerStoreGone(operation): "problem handlerStoreGone \(OSTrace<R>.name(of: operation))"
-            case let .replyAfterEnd(operation): "problem replyAfterEnd \(OSTrace<R>.name(of: operation))"
+            case let .handlerStoreGone(operation): "problem handlerStoreGone \(TraceText.name(of: operation))"
+            case let .replyAfterEnd(operation): "problem replyAfterEnd \(TraceText.name(of: operation))"
             case let .requestsTooDeep(limit): "problem requestsTooDeep \(limit)"
             }
         }
@@ -58,7 +57,7 @@ private final class TraceRecorder<R: Reducer> {
 
 /// Raised by an effect when it has finished, so a test knows it is over.
 private final class Flag: Sendable {
-    private let raised = OSAllocatedUnfairLock(initialState: false)
+    private let raised = Locked(initialState: false)
     func raise() { raised.withLock { $0 = true } }
     var isRaised: Bool { raised.withLock { $0 } }
 }
@@ -409,13 +408,14 @@ struct TraceTests {
         #expect(second.labels == recorder.labels)
     }
 
-    @Test func `The system log trace splits a case name from its payload`() {
-        #expect(OSTrace<TracedReducer>.split("remove(42)") == ("remove", "(42)"))
-        #expect(OSTrace<TracedReducer>.split("picked(answered(7))") == ("picked", "(answered(7))"))
-        #expect(OSTrace<TracedReducer>.split("increment") == ("increment", ""))
-        #expect(OSTrace<TracedReducer>.name(of: \TracedReducer.Requests.close) == "close")
+    @Test func `A trace's text splits a case name from its payload`() {
+        #expect(TraceText.split("remove(42)") == ("remove", "(42)"))
+        #expect(TraceText.split("picked(answered(7))") == ("picked", "(answered(7))"))
+        #expect(TraceText.split("increment") == ("increment", ""))
+        #expect(TraceText.name(of: \TracedReducer.Requests.close) == "close")
     }
 
+    #if canImport(os)
     /// Writes every kind of entry to the system log, private and public. What it wrote
     /// is read with `log show --info --debug --predicate 'subsystem == "arcelm"'`.
     @Test func `The system log trace writes every kind of entry`() async throws {
@@ -429,4 +429,5 @@ struct TraceTests {
             try await waitForStateChange(timeout: 5.0) { store.state.count == 7 }
         }
     }
+    #endif
 }

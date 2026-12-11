@@ -1,11 +1,10 @@
 import Foundation
-import os
 import Testing
 @testable import arcElm
 
 /// Counts what became of the effects a store under test started.
 final class ReleaseProbe: Sendable {
-    private let counts = OSAllocatedUnfairLock(initialState: (started: 0, cancelled: 0, finished: 0, delivered: 0))
+    private let counts = Locked(initialState: (started: 0, cancelled: 0, finished: 0, delivered: 0))
 
     var started: Int { counts.withLock { $0.started } }
     var cancelled: Int { counts.withLock { $0.cancelled } }

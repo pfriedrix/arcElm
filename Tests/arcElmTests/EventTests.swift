@@ -1,5 +1,4 @@
 import Foundation
-import os
 import Testing
 @testable import arcElm
 
@@ -160,7 +159,7 @@ struct EventlessReducer: Reducer {
         case incrementLaterTapped
     }
 
-    let pings: OSAllocatedUnfairLock<Int>
+    let pings: Locked<Int>
 
     func reduce(into state: inout State, _ message: Message) -> Effect {
         switch message {
@@ -336,7 +335,7 @@ struct EventTests {
     }
 
     @Test func `Effect of a reducer without events runs and sends nothing back`() async throws {
-        let pings = OSAllocatedUnfairLock(initialState: 0)
+        let pings = Locked(initialState: 0)
         let store = Store(initial: EventlessReducer.State(), reducer: EventlessReducer(pings: pings))
 
         store.send(.pingTapped)

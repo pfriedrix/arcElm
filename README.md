@@ -9,9 +9,9 @@ Action → Reducer → State → Effect → (async work) → Action
 ## Requirements
 
 - Swift 6.2 (Xcode 26+), Swift language mode `.v6`
-- iOS 17, macOS 14, watchOS 10, tvOS 17
+- iOS 17, macOS 14, watchOS 10, tvOS 17, Linux
 - Strict-concurrency clean: every `State` and `Action` must be `Sendable`
-- No dependencies, and no SwiftUI: the library imports Foundation, Observation and os
+- No dependencies, and no SwiftUI: the library imports Foundation, Observation and, on Apple platforms, os
 
 ## Installation
 
@@ -329,7 +329,7 @@ Button("Clear") {
 
 ## Logging
 
-A store reports what it does to a `Trace`: every action and event with the state it left, every request and answer, a cancel, its release, and what went wrong. The code that creates the store picks who reads it, as it picks the requests. Without a `trace:`, it is `.os`, the system log:
+A store reports what it does to a `Trace`: every action and event with the state it left, every request and answer, a cancel, its release, and what went wrong. The code that creates the store picks who reads it, as it picks the requests. Without a `trace:`, it is `.os`, the system log; on Linux, where there is none, it is `.ignore`:
 
 ```swift
 let detail = Store(initial: .init(), reducer: MemberDetailReducer(), requests: requests)   // trace: .os

@@ -1,6 +1,5 @@
 import Foundation
 public import Observation
-import os
 
 /// Holds a reducer's state and runs the reducer for every message it gets.
 ///
@@ -55,7 +54,7 @@ final public class Store<R: Reducer> {
 
     /// Initializes the store with an initial state, a reducer, a handler for each
     /// operation in the reducer's ``Reducer/Requests``, and who reads what the store does.
-    public init(initial: State, reducer: R, requests: R.Requests, trace: Trace<R> = .os) {
+    public init(initial: State, reducer: R, requests: R.Requests, trace: Trace<R> = .standard) {
         self.state = initial
         self.reducer = reducer
         self.requests = requests
@@ -267,7 +266,7 @@ extension Store where R.Requests == Standalone {
     ///
     /// A reducer that declares ``Reducer/Requests`` has no such initializer: its store
     /// is created with `init(initial:reducer:requests:)`, with a handler for each operation.
-    public convenience init(initial: State, reducer: R, trace: Trace<R> = .os) {
+    public convenience init(initial: State, reducer: R, trace: Trace<R> = .standard) {
         self.init(initial: initial, reducer: reducer, requests: Standalone(), trace: trace)
     }
 }

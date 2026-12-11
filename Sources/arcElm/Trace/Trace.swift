@@ -1,6 +1,6 @@
 /// Who reads what a store did.
 ///
-/// The code that creates a store gives its trace, as it gives its requests. Without one, the store writes to the system log, ``os``:
+/// The code that creates a store gives its trace, as it gives its requests. Without one, the store writes to the system log, ``os``. On Linux, where there is no system log, it is ``ignore``:
 ///
 /// ```swift
 /// let clock = Store(initial: .init(), reducer: ClockReducer(), trace: .ignore)
@@ -15,8 +15,7 @@
 /// ```
 ///
 /// A trace is called on the main actor, once for each ``Entry``, in the order the store
-/// did things. A save that fails on the store's background queue is reported once it is
-/// back on the main actor.
+/// did things.
 public struct Trace<R: Reducer>: Sendable {
     let record: @MainActor @Sendable (Entry, StoreID) -> Void
 
@@ -126,5 +125,36 @@ extension Answer {
         case let .answered(value): .answered(value)
         case .unanswered: .unanswered
         }
+    }
+}
+
+extension Trace {
+    /// The trace of a store created without `trace:`: the system log on Apple platforms,
+    /// nothing on Linux.
+    @usableFromInline
+    static var standard: Self {
+        #if canImport(os)
+        .os
+        #else
+        .ignore
+        #endif
+    }
+}
+
+/// How an entry's parts are named in the text a trace writes.
+enum TraceText {
+    /// Splits the description of an action or event into its case name and its payload:
+    /// `load(id: 42)` into `load` and `(id: 42)`, `refresh` into `refresh` and nothing.
+    static func split(_ description: String) -> (name: String, data: String) {
+        guard let open = description.firstIndex(of: "(") else { return (description, "") }
+        return (String(description[..<open]), String(description[open...]))
+    }
+
+    /// The name of an operation without its root type: `\Requests.navigation.pop`
+    /// becomes `navigation.pop`.
+    static func name(of operation: AnyKeyPath) -> String {
+        let full = String(describing: operation)
+        guard let dot = full.firstIndex(of: ".") else { return full }
+        return String(full[full.index(after: dot)...])
     }
 }

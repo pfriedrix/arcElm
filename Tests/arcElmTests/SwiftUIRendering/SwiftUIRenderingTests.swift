@@ -1,3 +1,4 @@
+#if canImport(SwiftUI)
 #if canImport(AppKit)
 import AppKit
 #elseif canImport(UIKit)
@@ -228,3 +229,4 @@ struct SwiftUIRenderingTests {
         )
     }
 }
+#endif

@@ -1,5 +1,4 @@
 import Foundation
-import os
 import Testing
 @testable import arcElm
 
@@ -20,7 +19,7 @@ private struct HopReducer: Reducer {
         case delivered
     }
 
-    let aboutToSend: OSAllocatedUnfairLock<Bool>
+    let aboutToSend: Locked<Bool>
 
     func reduce(into state: inout State, _ message: Message) -> Effect {
         switch message {
@@ -43,7 +42,7 @@ private struct HopReducer: Reducer {
 struct CancelledEffectDeliveryTests {
 
     @Test func `Effect cancelled while its send waits for MainActor delivers nothing`() async throws {
-        let aboutToSend = OSAllocatedUnfairLock(initialState: false)
+        let aboutToSend = Locked(initialState: false)
         let store = Store(initial: HopReducer.State(), reducer: HopReducer(aboutToSend: aboutToSend))
 
         store.send(.start)
