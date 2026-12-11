@@ -104,10 +104,6 @@ struct OSTrace<R: Reducer>: Sendable {
             line(.error, store, "← \(Self.name(of: operation)): the reply was used after the request had ended")
         case let .requestsTooDeep(limit):
             line(.fault, store, "requests are nested more than \(limit) deep, likely a cycle between stores")
-        case let .loadFailed(error):
-            line(.error, store, "failed to load state: ", data: "\(error)")
-        case let .saveFailed(error):
-            line(.error, store, "failed to save state: ", data: "\(error)")
         }
     }
 

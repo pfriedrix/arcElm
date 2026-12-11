@@ -51,8 +51,6 @@ private final class TraceRecorder<R: Reducer> {
             case let .handlerStoreGone(operation): "problem handlerStoreGone \(OSTrace<R>.name(of: operation))"
             case let .replyAfterEnd(operation): "problem replyAfterEnd \(OSTrace<R>.name(of: operation))"
             case let .requestsTooDeep(limit): "problem requestsTooDeep \(limit)"
-            case .loadFailed: "problem loadFailed"
-            case .saveFailed: "problem saveFailed"
             }
         }
     }
@@ -174,21 +172,6 @@ private struct OtherReducer: Reducer {
 
     func reduce(into state: inout State, _ message: Message) -> Effect {
         .none
-    }
-}
-
-/// A persistence that fails where it is told to.
-private struct FailingPersistence: Persistence {
-    var loadFails = false
-    var saveFails = false
-
-    func load() throws -> TracedReducer.State? {
-        if loadFails { throw Failure() }
-        return nil
-    }
-
-    func save(_ state: TracedReducer.State) throws {
-        if saveFails { throw Failure() }
     }
 }
 
@@ -407,37 +390,6 @@ struct TraceTests {
         #expect(id.name == "TracedReducer")
         #expect(id.description == "TracedReducer#\(id.number)")
         _ = (first, second)
-    }
-
-    // MARK: - Persistence
-
-    @Test func `A load that fails is reported and the store starts from its default`() {
-        let store = Store(
-            reducer: TracedReducer(),
-            default: .init(count: 5),
-            persistence: FailingPersistence(loadFails: true),
-            requests: .init(),
-            trace: recorder.trace
-        )
-
-        #expect(store.state.count == 5)
-        #expect(recorder.labels == ["created", "problem loadFailed"])
-    }
-
-    @Test func `A save that fails is reported, on init and after an action`() async throws {
-        let store = Store(
-            reducer: TracedReducer(),
-            default: .init(),
-            persistence: FailingPersistence(saveFails: true),
-            requests: .init(),
-            trace: recorder.trace
-        )
-        #expect(recorder.problems == ["problem saveFailed"])
-
-        store.send(.increment)
-        try await waitForStateChange(timeout: 5.0) { recorder.problems.count == 2 }
-
-        #expect(recorder.problems == ["problem saveFailed", "problem saveFailed"])
     }
 
     // MARK: - Traces

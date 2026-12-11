@@ -33,13 +33,6 @@ final public class Store<R: Reducer> {
     /// Which store this is, in the entries of its trace.
     let id: StoreID
 
-    /// Internal hook wired by the `Persistence` integration in `Storage.swift`.
-    /// Invoked synchronously on MainActor after every successful reduce.
-    /// The persistence wiring dispatches the body onto a serial background
-    /// queue so encoding and writes stay off MainActor while
-    /// preserving per-action ordering. Not intended as a general-purpose hook.
-    var willSave: (@Sendable (State) -> Void)? = nil
-
     let requests: R.Requests
 
     /// A `.run` whose task hasn't returned, or an `.ask` waiting for its answer. `id` is
@@ -111,7 +104,6 @@ final public class Store<R: Reducer> {
         let result = resolve(state, message)
         self.state = result.state
         record(.received(message, state: result.state))
-        willSave?(result.state)
         handle(result.effect)
     }
 

@@ -82,8 +82,6 @@ public final class Store<R: Reducer> {
 
 `send(_:)` takes the reducer's `Action` and nothing else. What a reducer's effects send back is delivered by the store itself — see [Events](#events).
 
-A second initializer, `init(reducer:default:persistence:)`, restores the state and saves it after every action — see [Persistence](#persistence).
-
 ## Reducer
 
 ```swift
@@ -186,95 +184,6 @@ Inside a `.run`, you call `send` as a function with an action or an event. Each 
 
 > Cancellation is cooperative. The async body must observe `Task.isCancelled` (e.g. via `try await Task.sleep`, `try Task.checkCancellation()`) for cancellation to actually stop work.
 
-## Persistence
-
-A store persists its state when it is created with a `persistence:`. The code that creates the store picks where the state goes, so the `State` type doesn't need to know where it is kept:
-
-```swift
-let store = Store(
-    reducer: AppReducer(),
-    default: AppState(),
-    persistence: .userDefaults(key: "app")
-)
-```
-
-This restores from `persistence.load()` if available, otherwise starts from `default` and saves it. After every `send(_:)` the new state goes to `persistence.save(_:)` on a per-store serial background queue, so saving stays off MainActor and keeps the order of actions.
-
-### The Persistence protocol
-
-```swift
-public protocol Persistence<State>: Sendable {
-    associatedtype State
-    func load() throws -> State?
-    func save(_ state: State) throws
-}
-```
-
-An error either one throws goes to the store's [trace](#logging), as `.loadFailed` or `.saveFailed`; a store whose load failed starts from `default`. A type that can't fail may leave out `throws`.
-
-arcElm ships two:
-
-- `.userDefaults(_:key:)` — keeps a `Codable` state as JSON in `UserDefaults`. It uses `.standard` unless you pass a suite, e.g. `.userDefaults(UserDefaults(suiteName: "group.my.app")!, key: "app")` for an App Group.
-- `InMemoryPersistence` — keeps the state in memory, for tests and headless runs.
-
-The key is yours, not derived from the type name: renaming or moving the state type doesn't lose saved data, and two stores with the same `State` persist independently under different keys.
-
-For another backing store (Keychain, files, SwiftData…) conform a small type to `Persistence`:
-
-```swift
-struct FilePersistence<State: Codable>: Persistence {
-    let url: URL
-
-    func load() throws -> State? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try JSONDecoder().decode(State.self, from: Data(contentsOf: url))
-    }
-
-    func save(_ state: State) throws {
-        try JSONEncoder().encode(state).write(to: url, options: .atomic)
-    }
-}
-```
-
-### Testing a persistent store
-
-`InMemoryPersistence` starts a store from any saved state and shows what the store saved, without touching `UserDefaults`:
-
-```swift
-let memory = InMemoryPersistence(AppState(isLoggedIn: true))
-let store = Store(reducer: AppReducer(), default: AppState(), persistence: memory)
-
-store.send(.logout)
-
-try await waitForStateChange(timeout: 1) {
-    memory.value?.isLoggedIn == false
-}
-```
-
-`memory.value` is the last saved state. Saves arrive from the background queue, so wait for it instead of reading it right after `send(_:)`.
-
-### Migrating from Storable and Persistable
-
-`Storable`, `Persistable` and `Store(reducer:default:)` are deprecated. They still work, but they make the state type decide where it is persisted, so every store with that state shares one place.
-
-```swift
-// before
-struct AppState: Persistable, Equatable { … }
-let store = Store(reducer: AppReducer(), default: AppState())
-
-// after
-struct AppState: Codable, Equatable { … }
-let store = Store(
-    reducer: AppReducer(),
-    default: AppState(),
-    persistence: .userDefaults(key: "MyApp.AppState")
-)
-```
-
-`Persistable` saved to `UserDefaults.standard` under `String(reflecting: AppState.self)`. To keep reading that data, print this string once and pass it as the key, written out as a literal. The stored format is the same.
-
-A state that implemented `Storable` by hand moves the bodies of `save()` and `load()` into a `Persistence` type.
-
 ## Talking to another store
 
 A reducer doesn't hold other stores and doesn't know their actions. It declares what it may ask of them as `Requests`, and the code that creates its store says what each request does. The compiler checks both sides: a reducer performs only what it declared, and a store can't be created without a handler for each request.
@@ -375,7 +284,7 @@ A handler that answers at once is delivered at once, nested like any synchronous
 - **Reach a store in a handler through `using:` or `.send(to:)`.** They hold it weakly and pass it to the handler as a parameter. A store used directly in a plain `Tell { }` or `Ask { }` closure is held strongly, and two stores that hold each other this way are never released. Name the parameter like the store, so the outer one can't be captured by mistake.
 - **Keep shared data in a service.** When several stores need one fact, such as the signed-in user, keep it in a service that each reducer takes through its initializer and follows from `.run`. Requests ask another store to do something; they don't watch its state.
 - **Pass services, not stores, to a reducer's initializer.** A `Store` passed there works, but bypasses requests: the link no longer shows where the stores are created, and the compiler checks nothing. Network, storage and analytics are services: they don't go in `Requests`.
-- **Don't persist that a reducer waits for an answer.** After a relaunch no answer comes, and a button would wait forever. The same goes for a loading flag set before a `.run`.
+- **If the app saves a store's state, don't save that a reducer waits for an answer.** After a relaunch no answer comes, and a button would wait forever. The same goes for a loading flag set before a `.run`.
 - **A nested type named `Requests` declares requests.** As with `Event`, a reducer with a nested type that happens to have this name needs `requests:` to create its store. Rename the type if that isn't what you mean.
 
 ## When a store stops
@@ -420,7 +329,7 @@ Button("Clear") {
 
 ## Logging
 
-A store reports what it does to a `Trace`: every action and event with the state it left, every request and answer, a cancel, its release, and what went wrong. The code that creates the store picks who reads it, as it picks the persistence and the requests. Without a `trace:`, it is `.os`, the system log:
+A store reports what it does to a `Trace`: every action and event with the state it left, every request and answer, a cancel, its release, and what went wrong. The code that creates the store picks who reads it, as it picks the requests. Without a `trace:`, it is `.os`, the system log:
 
 ```swift
 let detail = Store(initial: .init(), reducer: MemberDetailReducer(), requests: requests)   // trace: .os
@@ -486,7 +395,6 @@ try await waitForStateChange(timeout: 5) { !problems.all.isEmpty }
 | `.handlerStoreGone(operation)` | a request's handler didn't run: a store it reaches through `using:` or `.send(to:)` is gone |
 | `.replyAfterEnd(operation)` | a reply was answered or bound after its request had ended, but not cancelled |
 | `.requestsTooDeep(limit:)` | requests are nested more than 64 deep, most likely a cycle: a handler sends to a store whose reducer performs a request back |
-| `.loadFailed(error)`, `.saveFailed(error)` | the store's `Persistence` threw |
 
 A `.cancel(id:)` that finds nothing in flight is an entry, not a problem: `.cancelled(id:found: false)`. The effect may have finished already.
 
@@ -537,7 +445,30 @@ let store = Store(initial: .init(), reducer: MemberDetailReducer(id: 42, members
 ))
 ```
 
-For stores that persist their state, see [Testing a persistent store](#testing-a-persistent-store).
+## Migrating from 0.5
+
+### Persistence is removed
+
+arcElm no longer saves or restores a store's state. `Persistence`, `UserDefaultsPersistence` (`.userDefaults(_:key:)`), `InMemoryPersistence`, `Storable`, `Persistable`, `Store(reducer:default:persistence:)` and `Store(reducer:default:)` are gone, and so are the trace problems `.loadFailed` and `.saveFailed`.
+
+Where and when to save is the app's decision. Load the state before creating the store, and save it where the app knows it should:
+
+```swift
+// before
+let store = Store(reducer: AppReducer(), default: AppState(), persistence: .userDefaults(key: "app"))
+
+// after
+let saved = UserDefaults.standard.data(forKey: "app")
+    .flatMap { try? JSONDecoder().decode(AppState.self, from: $0) }
+let store = Store(initial: saved ?? AppState(), reducer: AppReducer())
+
+// in a view, or wherever the app saves
+.onChange(of: store.state) { _, state in
+    UserDefaults.standard.set(try? JSONEncoder().encode(state), forKey: "app")
+}
+```
+
+The key and the format are unchanged, so data saved by 0.5 loads as before. A reducer that should save at a specific step can call a storage service from `.run`, like any other service.
 
 ## Migrating from 0.4
 
@@ -551,8 +482,6 @@ The package, its product and its module are renamed, and so is the repository. G
 | `.product(name: "FlowKit", package: "FlowKit")` or `"FlowKit"` | `.product(name: "arcElm", package: "arcElm")` or `"arcElm"` |
 | `import FlowKit` | `import arcElm` |
 | subsystem `flow-kit` in Console | subsystem `arcelm` |
-
-What is saved with `.userDefaults(key:)` or `Persistable` stays where it is: neither key contains the library's name.
 
 ### Swift 6.2
 
@@ -665,8 +594,6 @@ The package no longer depends on swift-syntax.
 | `Logger.logLevel = .error` at app start | the level filter of Xcode's console or Console; `trace: .ignore` for a store too noisy to log |
 | `Logger.formatStyle = .abbreviated` | outside the debugger only names show; `trace: .os(payloads: .public)` shows data everywhere |
 | a filter on category `store-events` | subsystem `arcelm`, category = the reducer's name |
-
-`Persistence.load()` and `save(_:)` are now `throws`, so a failure reaches the store's trace. A conforming type that doesn't throw still conforms. A direct call to `UserDefaultsPersistence.load()` or `save(_:)` needs `try`.
 
 ### Bindings
 
